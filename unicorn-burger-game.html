@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unicorn Burger Chef</title>
+  <style>
+    :root {
+      --bg: #1b1034;
+      --panel: #2a1a4d;
+      --panel-edge: #43307a;
+      --text: #f5f0ff;
+      --muted: #c9bdf0;
+      --accent: #ff7bd5;
+      --accent-dark: #d94fb0;
+      --gold: #ffd54a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      background: radial-gradient(circle at top, #34205f 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      text-align: center;
+      padding: 24px 16px 8px;
+    }
+    header h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.6rem); letter-spacing: 0.5px; }
+    header p { margin: 6px 0 0; color: var(--muted); }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 8px 16px 32px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--panel-edge);
+      border-radius: 10px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .stat .label { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); letter-spacing: 1px; }
+    .stat .value { font-size: 1.5rem; font-weight: 700; }
+    .stat.time.low .value { color: #ff8a8a; }
+    #stage {
+      position: relative;
+      border: 2px solid var(--panel-edge);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      background: #14092b;
+    }
+    canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 14px 0; }
+    button, .btn {
+      font: inherit;
+      font-weight: 600;
+      background: var(--accent);
+      color: #2a0a24;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:hover, .btn:hover { background: #ff9be0; }
+    button:active { transform: scale(0.97); }
+    button.secondary, .btn.secondary { background: var(--panel); color: var(--text); border: 1px solid var(--panel-edge); }
+    button.secondary:hover, .btn.secondary:hover { background: var(--panel-edge); }
+    .how {
+      background: var(--panel);
+      border: 1px solid var(--panel-edge);
+      border-radius: 12px;
+      padding: 14px 20px;
+      color: var(--muted);
+    }
+    .how h2 { margin: 0 0 6px; color: var(--text); font-size: 1.1rem; }
+    .how ul { margin: 6px 0 0; padding-left: 20px; }
+    .how li { margin: 3px 0; }
+    .how strong { color: var(--text); }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 0 16px 24px; }
+    @media (max-width: 520px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🦄 Unicorn Burger Chef 🍔</h1>
+    <p>Touch a unicorn and watch it turn into a hamburger!</p>
+  </header>
+
+  <main class="wrap">
+    <section class="stats" aria-label="Game stats">
+      <div class="stat"><div class="label">Score</div><div class="value" id="score">0</div></div>
+      <div class="stat time" id="timeBox"><div class="label">Time</div><div class="value" id="time">60</div></div>
+      <div class="stat"><div class="label">Level</div><div class="value" id="level">1</div></div>
+      <div class="stat"><div class="label">Best</div><div class="value" id="best">0</div></div>
+    </section>
+
+    <div id="stage">
+      <canvas id="game" width="800" height="500" aria-label="Unicorn burger game board"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">Start Game</button>
+      <button id="pauseBtn" class="secondary">Pause</button>
+      <button id="muteBtn" class="secondary">Sound: On</button>
+      <!-- Change this link to point back to your own scratch page -->
+      <a class="btn secondary" href="index.html">← Back to my page</a>
+    </div>
+
+    <section class="how">
+      <h2>How to play</h2>
+      <ul>
+        <li><strong>Move</strong> with the arrow keys or WASD. On a phone or with a mouse, press and drag on the board.</li>
+        <li><strong>Touch a unicorn</strong> 🦄 to turn it into a hamburger 🍔 (+10 points).</li>
+        <li><strong>Golden unicorns</strong> ✨ are worth 30 points and add 3 seconds.</li>
+        <li><strong>Chain burgers quickly</strong> to build a combo multiplier (up to x5).</li>
+        <li>Every 6 burgers you level up, and the unicorns get faster. Press <strong>Space</strong> to pause.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>Made with HTML, CSS, and JavaScript in collaboration with AI.</footer>
+
+  <script>
+    (function () {
+      var canvas = document.getElementById('game');
+      var ctx = canvas.getContext('2d');
+      var W = canvas.width, H = canvas.height;
+
+      var el = {
+        score: document.getElementById('score'),
+        time: document.getElementById('time'),
+        timeBox: document.getElementById('timeBox'),
+        level: document.getElementById('level'),
+        best: document.getElementById('best'),
+        start: document.getElementById('startBtn'),
+        pause: document.getElementById('pauseBtn'),
+        mute: document.getElementById('muteBtn')
+      };
+
+      var GAME_SECONDS = 60;
+      var state = 'menu'; // menu | playing | paused | over
+      var score, timeLeft, level, burgers, combo, comboTimer;
+      var player, unicorns, particles, floaters, keys = {}, target = null;
+      var best = 0;
+      try { best = parseInt(localStorage.getItem('unicornBurgerBest'), 10) || 0; } catch (e) {}
+      el.best.textContent = best;
+
+      // ---------- Sound ----------
+      var audioCtx = null, soundOn = true;
+      function beep(freq, dur, type, vol) {
+        if (!soundOn) return;
+        try {
+          audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+          var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = type || 'sine';
+          o.frequency.value = freq;
+          g.gain.value = vol || 0.08;
+          g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+          o.connect(g); g.connect(audioCtx.destination);
+          o.start(); o.stop(audioCtx.currentTime + dur);
+        } catch (e) {}
+      }
+      function chomp(c) { beep(440 + c * 90, 0.12, 'triangle', 0.1); setTimeout(function () { beep(660 + c * 90, 0.15, 'triangle', 0.1); }, 80); }
+
+      // ---------- Setup ----------
+      function resetGame() {
+        score = 0; timeLeft = GAME_SECONDS; level = 1; burgers = 0; combo = 0; comboTimer = 0;
+        player = { x: W / 2, y: H / 2, r: 26, speed: 300 };
+        unicorns = []; particles = []; floaters = []; target = null;
+        for (var i = 0; i < unicornCount(); i++) spawnUnicorn();
+        updateHud();
+      }
+      function unicornCount() { return Math.min(4 + level, 10); }
+      function levelSpeed() { return 70 + level * 18; }
+
+      function spawnUnicorn() {
+        var edge = Math.floor(Math.random() * 4), x, y;
+        if (edge === 0) { x = 30; y = Math.random() * H; }
+        else if (edge === 1) { x = W - 30; y = Math.random() * H; }
+        else if (edge === 2) { x = Math.random() * W; y = 30; }
+        else { x = Math.random() * W; y = H - 30; }
+        // Don't spawn on top of the player
+        if (player && dist(x, y, player.x, player.y) < 140) { x = W - x; y = H - y; }
+        var angle = Math.random() * Math.PI * 2;
+        var sp = levelSpeed() * (0.7 + Math.random() * 0.6);
+        var golden = Math.random() < 0.12;
+        unicorns.push({
+          x: x, y: y, vx: Math.cos(angle) * sp, vy: Math.sin(angle) * sp,
+          r: 24, state: 'unicorn', t: 0, golden: golden, wobble: Math.random() * 6
+        });
+      }
+
+      function dist(a, b, c, d) { var dx = a - c, dy = b - d; return Math.sqrt(dx * dx + dy * dy); }
+
+      function updateHud() {
+        el.score.textContent = score;
+        el.time.textContent = Math.ceil(timeLeft);
+        el.level.textContent = level;
+        el.best.textContent = best;
+        el.timeBox.classList.toggle('low', timeLeft <= 10);
+      }
+
+      // ---------- Effects ----------
+      function burst(x, y, golden) {
+        var colors = golden ? ['#ffd54a', '#fff2a8', '#ffffff'] : ['#ff7bd5', '#7bdcff', '#b28bff', '#ffe27b', '#8affb0'];
+        for (var i = 0; i < 24; i++) {
+          var a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 220;
+          particles.push({
+            x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+            life: 0.6 + Math.random() * 0.5, max: 1.1,
+            color: colors[Math.floor(Math.random() * colors.length)], size: 3 + Math.random() * 4
+          });
+        }
+      }
+      function floatText(x, y, text, color) {
+        floaters.push({ x: x, y: y, text: text, color: color, life: 1 });
+      }
+
+      // ---------- Update ----------
+      function update(dt) {
+        // Player movement
+        var dx = 0, dy = 0;
+        if (keys.ArrowLeft || keys.a) dx -= 1;
+        if (keys.ArrowRight || keys.d) dx += 1;
+        if (keys.ArrowUp || keys.w) dy -= 1;
+        if (keys.ArrowDown || keys.s) dy += 1;
+        if (dx || dy) {
+          target = null;
+          var len = Math.sqrt(dx * dx + dy * dy);
+          player.x += dx / len * player.speed * dt;
+          player.y += dy / len * player.speed * dt;
+        } else if (target) {
+          var d = dist(player.x, player.y, target.x, target.y);
+          if (d > 6) {
+            var step = Math.min(player.speed * 1.15 * dt, d);
+            player.x += (target.x - player.x) / d * step;
+            player.y += (target.y - player.y) / d * step;
+          }
+        }
+        player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+        player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+
+        // Unicorns and burgers
+        for (var i = unicorns.length - 1; i >= 0; i--) {
+          var u = unicorns[i];
+          u.t += dt;
+          if (u.state === 'unicorn') {
+            u.x += u.vx * dt; u.y += u.vy * dt;
+            if (u.x < u.r) { u.x = u.r; u.vx = Math.abs(u.vx); }
+            if (u.x > W - u.r) { u.x = W - u.r; u.vx = -Math.abs(u.vx); }
+            if (u.y < u.r) { u.y = u.r; u.vy = Math.abs(u.vy); }
+            if (u.y > H - u.r) { u.y = H - u.r; u.vy = -Math.abs(u.vy); }
+            // Occasionally change direction so movement feels lively
+            if (Math.random() < dt * 0.4) {
+              var a = Math.random() * Math.PI * 2, sp = levelSpeed() * (0.7 + Math.random() * 0.6);
+              u.vx = Math.cos(a) * sp; u.vy = Math.sin(a) * sp;
+            }
+            // Collision with the player
+            if (dist(u.x, u.y, player.x, player.y) < u.r + player.r - 6) {
+              u.state = 'burger'; u.t = 0;
+              combo = comboTimer > 0 ? Math.min(combo + 1, 5) : 1;
+              comboTimer = 2.2;
+              var pts = (u.golden ? 30 : 10) * combo;
+              score += pts; burgers++;
+              if (u.golden) timeLeft = Math.min(timeLeft + 3, 99);
+              burst(u.x, u.y, u.golden);
+              floatText(u.x, u.y - 30, '+' + pts + (combo > 1 ? '  x' + combo : ''), u.golden ? '#ffd54a' : '#ffffff');
+              chomp(combo);
+              if (burgers % 6 === 0) { level++; floatText(W / 2, H / 2, 'LEVEL ' + level + '!', '#7bdcff'); beep(880, 0.3, 'square', 0.07); }
+            }
+          } else if (u.t > 1.3) {
+            unicorns.splice(i, 1);
+            spawnUnicorn();
+            if (unicorns.length < unicornCount()) spawnUnicorn();
+          }
+        }
+
+        if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 0; }
+
+        for (var p = particles.length - 1; p >= 0; p--) {
+          var q = particles[p];
+          q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 300 * dt;
+          if (q.life <= 0) particles.splice(p, 1);
+        }
+        for (var f = floaters.length - 1; f >= 0; f--) {
+          floaters[f].life -= dt; floaters[f].y -= 40 * dt;
+          if (floaters[f].life <= 0) floaters.splice(f, 1);
+        }
+
+        timeLeft -= dt;
+        if (timeLeft <= 0) { timeLeft = 0; endGame(); }
+        updateHud();
+      }
+
+      function endGame() {
+        state = 'over';
+        if (score > best) {
+          best = score;
+          try { localStorage.setItem('unicornBurgerBest', String(best)); } catch (e) {}
+        }
+        el.start.textContent = 'Play Again';
+        updateHud();
+        beep(220, 0.5, 'sawtooth', 0.07);
+      }
+
+      // ---------- Drawing ----------
+      function drawEmoji(ch, x, y, size) {
+        ctx.font = size + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ch, x, y + size * 0.05);
+      }
+
+      function drawBackground(time) {
+        var g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#2b1857');
+        g.addColorStop(1, '#0f0722');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        // faint twinkling stars
+        for (var i = 0; i < 40; i++) {
+          var sx = (i * 197) % W, sy = (i * 83) % H;
+          ctx.globalAlpha = 0.25 + 0.25 * Math.sin(time * 2 + i);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawBanner(title, sub) {
+        ctx.fillStyle = 'rgba(15, 7, 34, 0.78)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 44px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(title, W / 2, H / 2 - 30);
+        ctx.fillStyle = '#c9bdf0';
+        ctx.font = '22px "Segoe UI", Arial, sans-serif';
+        var lines = sub.split('\n');
+        for (var i = 0; i < lines.length; i++) ctx.fillText(lines[i], W / 2, H / 2 + 20 + i * 30);
+      }
+
+      function draw(time) {
+        drawBackground(time);
+        if (!player) {
+          drawEmoji('🦄', W / 2 - 90, H / 2 - 120, 64);
+          drawEmoji('➡️', W / 2, H / 2 - 120, 40);
+          drawEmoji('🍔', W / 2 + 90, H / 2 - 120, 64);
+          drawBanner('Ready, Chef?', 'Press Start Game to begin\nYou have 60 seconds!');
+          return;
+        }
+
+        for (var i = 0; i < unicorns.length; i++) {
+          var u = unicorns[i];
+          if (u.state === 'unicorn') {
+            var bob = Math.sin(time * 6 + u.wobble) * 2;
+            if (u.golden) {
+              ctx.beginPath();
+              ctx.arc(u.x, u.y, u.r + 8 + Math.sin(time * 8) * 2, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(255, 213, 74, 0.25)';
+              ctx.fill();
+            }
+            drawEmoji('🦄', u.x, u.y + bob, 48);
+            if (u.golden) drawEmoji('✨', u.x + 20, u.y - 22, 20);
+          } else {
+            var pop = u.t < 0.2 ? 1 + (0.2 - u.t) * 3 : 1;
+            var fade = u.t > 0.9 ? 1 - (u.t - 0.9) / 0.4 : 1;
+            ctx.globalAlpha = Math.max(fade, 0);
+            drawEmoji('🍔', u.x, u.y, 48 * pop * fade);
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        drawEmoji('🧑‍🍳', player.x, player.y, 52);
+
+        for (var p = 0; p < particles.length; p++) {
+          var q = particles[p];
+          ctx.globalAlpha = Math.max(q.life / q.max, 0);
+          ctx.fillStyle = q.color;
+          ctx.fillRect(q.x, q.y, q.size, q.size);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (var f = 0; f < floaters.length; f++) {
+          var fl = floaters[f];
+          ctx.globalAlpha = Math.max(Math.min(fl.life * 1.5, 1), 0);
+          ctx.fillStyle = fl.color;
+          ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif';
+          ctx.fillText(fl.text, fl.x, fl.y);
+        }
+        ctx.globalAlpha = 1;
+
+        if (state === 'playing' && combo > 1) {
+          ctx.fillStyle = '#ff7bd5';
+          ctx.textAlign = 'left';
+          ctx.font = 'bold 22px "Segoe UI", Arial, sans-serif';
+          ctx.fillText('Combo x' + combo, 16, 28);
+        }
+
+        if (state === 'paused') drawBanner('Paused', 'Press Space or the Pause button to resume');
+        if (state === 'over') {
+          drawBanner('Time\'s up!', 'You made ' + burgers + ' burgers and scored ' + score + '\n' + (score >= best && score > 0 ? 'New best score!' : 'Best: ' + best));
+        }
+      }
+
+      // ---------- Loop ----------
+      var last = 0;
+      function frame(ts) {
+        var dt = Math.min((ts - last) / 1000, 0.05);
+        last = ts;
+        if (state === 'playing') update(dt);
+        draw(ts / 1000);
+        requestAnimationFrame(frame);
+      }
+
+      // ---------- Controls ----------
+      function startGame() {
+        resetGame();
+        state = 'playing';
+        el.start.textContent = 'Restart';
+        el.pause.textContent = 'Pause';
+        beep(520, 0.15, 'triangle', 0.08);
+      }
+      function togglePause() {
+        if (state === 'playing') { state = 'paused'; el.pause.textContent = 'Resume'; }
+        else if (state === 'paused') { state = 'playing'; el.pause.textContent = 'Pause'; }
+      }
+
+      el.start.addEventListener('click', startGame);
+      el.pause.addEventListener('click', togglePause);
+      el.mute.addEventListener('click', function () {
+        soundOn = !soundOn;
+        el.mute.textContent = 'Sound: ' + (soundOn ? 'On' : 'Off');
+      });
+
+      window.addEventListener('keydown', function (e) {
+        var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].indexOf(e.key) !== -1) e.preventDefault();
+        if (e.key === ' ') { if (state === 'menu' || state === 'over') startGame(); else togglePause(); return; }
+        keys[k] = true;
+      });
+      window.addEventListener('keyup', function (e) {
+        var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        keys[k] = false;
+      });
+
+      function pointerPos(e) {
+        var rect = canvas.getBoundingClientRect();
+        return { x: (e.clientX - rect.left) * (W / rect.width), y: (e.clientY - rect.top) * (H / rect.height) };
+      }
+      var dragging = false;
+      canvas.addEventListener('pointerdown', function (e) {
+        dragging = true; target = pointerPos(e);
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      canvas.addEventListener('pointermove', function (e) { if (dragging) target = pointerPos(e); });
+      window.addEventListener('pointerup', function () { dragging = false; });
+
+      resetGame();
+      player = null; // show the title screen until the game starts
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
